@@ -1167,6 +1167,10 @@ async function dispatch(ctx, req, res) {
 
 export function apply(ctx) {
   const handler = (req, res) => {
+    // A browser that navigates away mid-response destroys the socket; without a
+    // listener the resulting stream error would surface as an uncaught exception.
+    req.on?.('error', () => {});
+    res.on?.('error', () => {});
     try {
       dispatch(ctx, req, res).catch((error) => {
         try {

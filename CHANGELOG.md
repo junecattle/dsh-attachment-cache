@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 — 2026-12-10
+
+One more crash vector closed.
+
+- The route handler attaches no-op `error` listeners to the request and the response. A browser that navigates away or reloads while a large `/state` payload is still being written destroys the socket, and an unlistened stream `error` would otherwise surface as an uncaught exception in the host process.
+
 ## 0.1.3 — 2026-12-10
 
 Hardening after a full failure-mode audit; no feature change.
