@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 — 2026-12-10
+
+Client half fix: the module registered itself under its old private name.
+
+- `client.js` now registers with `window.__ModuleLoader__.load({ id: 'dsh-attachment-cache' })`. Until 0.1.1 it still declared `@local/attachment-cache-manager` (the package name before the public release was prepared), so a fresh install failed with `web boot: 1 entry did not activate` / `loaded without registering "dsh-attachment-cache" via __ModuleLoader__.load` and the sidebar entry never appeared.
+- The injected `<style>` element's `data-plugin` / `data-plugin-css` markers use the same name.
+
 ## 0.1.1 — 2026-12-09
 
 Startup-failure guidance, no behaviour change.

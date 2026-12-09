@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/attachment-cache-manager',
+  id: 'dsh-attachment-cache',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
@@ -302,10 +302,10 @@ window.__ModuleLoader__.load({
       }
     };
 
-    const CSS_ID = '@local/attachment-cache-manager/styles.css';
+    const CSS_ID = 'dsh-attachment-cache/styles.css';
     if (typeof document !== 'undefined' && document.querySelector('style[data-plugin-css=' + JSON.stringify(CSS_ID) + ']') === null) {
       const style = document.createElement('style');
-      style.dataset.plugin = '@local/attachment-cache-manager';
+      style.dataset.plugin = 'dsh-attachment-cache';
       style.dataset.pluginCss = CSS_ID;
       style.textContent = [
         '.acm-page{--acm-blue:#2563eb;--acm-violet:#6d28d9;--acm-teal:#0f766e;--acm-green:#15803d;--acm-amber:#b45309;--acm-rose:#be123c;--acm-indigo:#4338ca;--acm-slate:#475569;display:flex;flex-direction:column;height:100%;min-height:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px}',
