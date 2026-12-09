@@ -1,6 +1,6 @@
 {
   "name": "dsh-attachment-cache",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "description": "Browse, prune and relocate the durable attachment store that DeepSeek Harness keeps under ~/.dsh/attachments.",
   "type": "module",
   "license": "MIT",

@@ -99,6 +99,10 @@ window.__ModuleLoader__.load({
         'group.derived': '派生缓存（可重建）',
         'group.derived.hint': '来自 attachments/request-images 与 cache/attachments，删除后会在下次显示时按需重新生成。',
         'group.meta': '{count} 项 · {size}',
+      'group.renamed': '自定义命名',
+      'workspace.unknown': '未知工作区',
+      'workspace.archived': '已归档对话',
+      'workspace.meta': '{count} 个对话',
         'group.select': '全选本组',
         'group.unselect': '取消本组',
         'group.select.hint': '选中或取消这个对话里的全部文件',
@@ -245,6 +249,10 @@ window.__ModuleLoader__.load({
         'group.derived': 'Derived cache (rebuildable)',
         'group.derived.hint': 'Produced under attachments/request-images and cache/attachments; regenerated on demand after deletion.',
         'group.meta': '{count} items · {size}',
+      'group.renamed': 'renamed',
+      'workspace.unknown': 'Unknown workspace',
+      'workspace.archived': 'Archived conversations',
+      'workspace.meta': '{count} conversations',
         'group.select': 'Select group',
         'group.unselect': 'Unselect group',
         'group.select.hint': 'Select or clear every file in this conversation',
@@ -397,6 +405,16 @@ window.__ModuleLoader__.load({
           '.acm-body{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px}',
           '.acm-list{min-height:0;overflow:auto;padding:16px 24px 40px}',
           '.acm-aside{min-height:0;overflow:auto;padding:18px 20px;border-left:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}',
+          '.acm-ws{margin-bottom:18px}',
+          '.acm-ws[data-kind="archived"]{padding-top:14px;border-top:1px dashed var(--dsw-alias-border-l2)}',
+          '.acm-wshead{display:flex;align-items:center;gap:10px;padding:2px 2px 9px}',
+          '.acm-wsicon{flex:none;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9px;background:#2563eb1a;color:var(--acm-blue)}',
+          '.acm-ws[data-kind="archived"] .acm-wsicon{background:#b453091f;color:var(--acm-amber)}',
+          '.acm-wsbody{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}',
+          '.acm-wstitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600;line-height:18px}',
+          '.acm-wsmeta{display:flex;align-items:center;gap:8px;min-width:0;color:var(--dsw-alias-label-secondary);font-size:11px;font-variant-numeric:tabular-nums}',
+          '.acm-wspath{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;opacity:.85}',
+          '.acm-wslist{padding-left:2px}',
           '.acm-group{border:1px solid var(--dsw-alias-border-l1);border-radius:14px;margin-bottom:10px;background:var(--dsw-alias-bg-layer-1);overflow:hidden;transition:border-color .15s ease}',
           '.acm-group:hover{border-color:var(--dsw-alias-border-l2)}',
           '.acm-group[data-open="true"]{border-color:var(--dsw-alias-border-l2)}',
@@ -493,6 +511,12 @@ window.__ModuleLoader__.load({
       return `${size >= 100 ? size.toFixed(0) : size.toFixed(1)} ${units[index]}`;
     }
 
+    function lastPathSegment(value) {
+      if (typeof value !== 'string' || value.trim() === '') return '';
+      const parts = value.replace(/[\\/]+$/, '').split(/[\\/]+/);
+      return parts[parts.length - 1] ?? '';
+    }
+
     function formatTime(value) {
       if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '—';
       const date = new Date(value);
@@ -547,6 +571,18 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function IconFolder({ size }) {
+      const px = size ?? 16;
+      return h('svg', { width: px, height: px, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+        h('path', {
+          d: 'M1.9 4.6a1.3 1.3 0 0 1 1.3-1.3h2.9l1.3 1.5h5.7a1.3 1.3 0 0 1 1.3 1.3v5.6a1.3 1.3 0 0 1-1.3 1.3H3.2a1.3 1.3 0 0 1-1.3-1.3z',
+          stroke: 'currentColor',
+          strokeWidth: 1.3,
+          strokeLinejoin: 'round'
+        })
+      );
+    }
+
     function impactLines(item, t) {
       if (item === undefined) return [];
       if (!item.stored) return [t('impact.dangling')];
@@ -576,10 +612,14 @@ window.__ModuleLoader__.load({
       return true;
     }
 
+    // The last successful /state payload, kept at module scope so reopening the
+    // panel renders the previous inventory immediately while a fresh scan runs.
+    let lastPayload = null;
+
     function Panel(props) {
       const t = typeof props.t === 'function' ? props.t : fallbackT;
-      const [state, setState] = useState(null);
-      const [status, setStatus] = useState('loading');
+      const [state, setState] = useState(() => lastPayload);
+      const [status, setStatus] = useState(() => (lastPayload === null ? 'loading' : 'ready'));
       const [error, setError] = useState('');
       const [tab, setTab] = useState('all');
       const [query, setQuery] = useState('');
@@ -604,6 +644,7 @@ window.__ModuleLoader__.load({
           const payload = await response.json();
           if (!response.ok) throw new Error(payload?.error ?? response.statusText);
           setState(payload);
+          lastPayload = payload;
           setStatus('ready');
           if (announce === true) setToast({ text: t('toast.reload') });
         } catch (cause) {
@@ -638,28 +679,56 @@ window.__ModuleLoader__.load({
 
       const normalizedQuery = query.trim().toLowerCase();
 
-      const groups = useMemo(() => {
+      const sections = useMemo(() => {
         if (state === null) return [];
-        const result = [];
-        const orphans = state.orphans.filter((item) => matches(item, 'orphan' === tab ? 'orphan' : tab, extTokens, normalizedQuery));
-        if (orphans.length > 0 && (tab === 'all' || tab === 'orphan')) {
-          result.push({ id: '__orphans__', title: t('group.orphans'), items: orphans, orphanGroup: true });
+        const conversationsOf = (session, items) => ({ ...session, items });
+        const archived = [];
+        const byWorkspace = new Map();
+        for (const session of state.sessions) {
+          const items = session.items.filter((item) => matches(item, tab, extTokens, normalizedQuery));
+          if (items.length === 0) continue;
+          if (session.archived === true) {
+            archived.push(conversationsOf(session, items));
+            continue;
+          }
+          const key = session.workspaceId ?? '__unknown__';
+          const list = byWorkspace.get(key);
+          if (list === undefined) byWorkspace.set(key, [conversationsOf(session, items)]);
+          else list.push(conversationsOf(session, items));
         }
+
+        const result = [];
+        const orphans = state.orphans.filter((item) => matches(item, tab, extTokens, normalizedQuery));
         if (tab !== 'orphan') {
-          for (const session of state.sessions) {
-            const items = session.items.filter((item) => matches(item, tab, extTokens, normalizedQuery));
-            if (items.length === 0) continue;
+          for (const workspace of state.workspaces ?? []) {
+            const conversations = byWorkspace.get(workspace.id);
+            if (conversations === undefined || conversations.length === 0) continue;
             result.push({
-              id: session.id,
-              title: session.title,
-              createdAt: session.createdAt,
-              isSubagent: session.isSubagent,
-              items
+              id: `ws:${workspace.id}`,
+              kind: 'workspace',
+              title: workspace.title || lastPathSegment(workspace.path) || t('workspace.unknown'),
+              path: workspace.path,
+              conversations
             });
           }
+          const unknown = byWorkspace.get('__unknown__');
+          if (unknown !== undefined && unknown.length > 0) {
+            result.push({ id: 'ws:__unknown__', kind: 'workspace', title: t('workspace.unknown'), path: '', conversations: unknown });
+          }
+          if (archived.length > 0) {
+            result.push({ id: '__archived__', kind: 'archived', title: t('workspace.archived'), path: '', conversations: archived });
+          }
+        }
+        if (orphans.length > 0 && (tab === 'all' || tab === 'orphan')) {
+          result.push({ id: '__orphans__', kind: 'orphans', title: t('group.orphans'), path: '', items: orphans, orphanGroup: true, conversations: [] });
         }
         return result;
       }, [state, tab, extTokens, normalizedQuery, t]);
+
+      const groups = useMemo(
+        () => sections.flatMap((section) => (section.kind === 'orphans' ? [section] : section.conversations)),
+        [sections]
+      );
 
       const visibleItems = useMemo(() => groups.flatMap((group) => group.items), [groups]);
 
@@ -749,7 +818,10 @@ window.__ModuleLoader__.load({
         try {
           const response = await fetch(`${API}/state`);
           const payload = await response.json();
-          if (response.ok) setState(payload);
+          if (response.ok) {
+            setState(payload);
+            lastPayload = payload;
+          }
         } catch {
           /* the poll already reports failures through the job */
         }
@@ -820,6 +892,7 @@ window.__ModuleLoader__.load({
         try {
           const payload = await postJson('/delete', { digests });
           setState(payload.state);
+          lastPayload = payload.state;
           setSelected(new Set());
           setFocusDigest(null);
           const freed = formatBytes(payload.result?.freedBytes ?? 0);
@@ -837,6 +910,7 @@ window.__ModuleLoader__.load({
         try {
           const payload = await postJson('/clear-derived', {});
           setState(payload.state);
+          lastPayload = payload.state;
           setToast({ text: t('toast.derived', { size: formatBytes(payload.result?.freedBytes ?? 0) }) });
         } catch (cause) {
           setToast({ text: t('toast.error', { message: String(cause?.message ?? cause) }) });
@@ -912,6 +986,93 @@ window.__ModuleLoader__.load({
         setStorageTarget(storage?.rootLinkTarget ?? '');
         setStorageJob(null);
         setStorageOpen(true);
+      };
+
+      const renderConversation = (group) => {
+        const open = expanded.has(group.id);
+        const groupBytes = group.items.reduce((total, item) => total + (item.bytes ?? 0), 0);
+        const groupSelected = group.items.filter((item) => selected.has(item.digest)).length;
+        const allGroupSelected = group.items.length > 0 && groupSelected === group.items.length;
+        return h('section', { className: 'acm-group', key: group.id, 'data-open': open ? 'true' : 'false', 'data-orphan': group.orphanGroup === true ? 'true' : 'false' },
+          h('div', {
+            className: 'acm-grouphead',
+            role: 'button',
+            tabIndex: 0,
+            'aria-expanded': open,
+            onClick: () => toggleCollapse(group.id),
+            onKeyDown: (event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return;
+              event.preventDefault();
+              toggleCollapse(group.id);
+            }
+          },
+            h('span', { className: 'acm-grouplead', 'aria-hidden': 'true' }, h(IconChevron, { open })),
+            h('div', { className: 'acm-groupbody' },
+              h('div', { className: 'acm-groupname', title: group.title ?? group.id },
+                group.title ?? `#${String(group.id).replace(/^session-/, '').slice(0, 8)}`),
+              h('div', { className: 'acm-groupmeta' },
+                h('span', null, t('group.meta', { count: group.items.length, size: formatBytes(groupBytes) })),
+                group.renamed === true ? h('span', { className: 'acm-grouptag hit' }, t('group.renamed')) : null,
+                group.isSubagent === true ? h('span', { className: 'acm-grouptag' }, 'subagent') : null,
+                groupSelected > 0
+                  ? h('span', { className: 'acm-grouptag hit' }, t('group.selected', { count: groupSelected }))
+                  : null
+              )
+            ),
+            h('button', {
+              type: 'button',
+              className: 'acm-groupselect',
+              'data-on': allGroupSelected ? 'true' : 'false',
+              title: t('group.select.hint'),
+              onClick: (event) => {
+                event.stopPropagation();
+                selectGroup(group.items);
+              }
+            }, allGroupSelected ? t('group.unselect') : t('group.select'))
+          ),
+          open ? h('ul', { className: 'acm-rows' },
+            ...group.items.map((item) => h('li', {
+              key: `${group.id}:${item.digest}`,
+              className: 'acm-row',
+              'data-selected': selected.has(item.digest) ? 'true' : 'false',
+              'data-focus': focusDigest === item.digest ? 'true' : 'false'
+            },
+              h('label', { className: 'acm-check' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: selected.has(item.digest),
+                  'aria-label': item.name,
+                  onChange: () => toggleSelect(item.digest)
+                })),
+              h('button', {
+                type: 'button',
+                className: 'acm-main',
+                title: impactLines(item, t).join(' '),
+                onClick: () => setFocusDigest(item.digest),
+                onMouseEnter: () => setFocusDigest(item.digest),
+                onFocus: () => setFocusDigest(item.digest)
+              },
+                h('span', { className: 'acm-glyph' }, h(IconForItem, { item })),
+                h('span', { className: 'acm-name' }, item.name),
+                item.ext === '' ? null : h('span', { className: 'acm-tag' }, item.ext),
+                item.refs > 1 ? h('span', { className: 'acm-tag shared' }, t('row.shared', { refs: item.refs })) : null,
+                item.orphan === true ? h('span', { className: 'acm-tag' }, t('row.orphan')) : null,
+                item.stored === false ? h('span', { className: 'acm-tag missing' }, t('row.missing')) : null
+              ),
+              h('span', { className: 'acm-size' }, formatBytes(item.bytes)),
+              h('button', {
+                type: 'button',
+                className: 'acm-rowdelete',
+                'aria-label': t('detail.delete'),
+                title: t('detail.delete'),
+                onClick: (event) => {
+                  event.stopPropagation();
+                  requestDelete([item.digest]);
+                }
+              }, h(IconTrash, {}))
+            ))
+          ) : null
+        );
       };
 
       const tabDefs = [
@@ -1072,91 +1233,21 @@ window.__ModuleLoader__.load({
                   h('button', { type: 'button', className: 'acm-button', onClick: () => void load(false) }, t('status.retry')))
                 : state !== null && groups.length === 0
                   ? h('div', { className: 'acm-status' }, state.sessions.length === 0 ? t('status.empty') : t('status.noMatch'))
-                  : groups.map((group) => {
-                    const open = expanded.has(group.id);
-                    const groupBytes = group.items.reduce((total, item) => total + (item.bytes ?? 0), 0);
-                    const groupSelected = group.items.filter((item) => selected.has(item.digest)).length;
-                    const allGroupSelected = group.items.length > 0 && groupSelected === group.items.length;
-                    return h('section', { className: 'acm-group', key: group.id, 'data-open': open ? 'true' : 'false', 'data-orphan': group.orphanGroup === true ? 'true' : 'false' },
-                      h('div', {
-                        className: 'acm-grouphead',
-                        role: 'button',
-                        tabIndex: 0,
-                        'aria-expanded': open,
-                        onClick: () => toggleCollapse(group.id),
-                        onKeyDown: (event) => {
-                          if (event.key !== 'Enter' && event.key !== ' ') return;
-                          event.preventDefault();
-                          toggleCollapse(group.id);
-                        }
-                      },
-                        h('span', { className: 'acm-grouplead', 'aria-hidden': 'true' }, h(IconChevron, { open })),
-                        h('div', { className: 'acm-groupbody' },
-                          h('div', { className: 'acm-groupname', title: group.title ?? group.id },
-                            group.title ?? `#${String(group.id).replace(/^session-/, '').slice(0, 8)}`),
-                          h('div', { className: 'acm-groupmeta' },
-                            h('span', null, t('group.meta', { count: group.items.length, size: formatBytes(groupBytes) })),
-                            group.isSubagent === true ? h('span', { className: 'acm-grouptag' }, 'subagent') : null,
-                            groupSelected > 0
-                              ? h('span', { className: 'acm-grouptag hit' }, t('group.selected', { count: groupSelected }))
-                              : null
+                  : sections.map((section) => (section.kind === 'orphans'
+                    ? renderConversation(section)
+                    : h('section', { className: 'acm-ws', key: section.id, 'data-kind': section.kind },
+                      h('div', { className: 'acm-wshead' },
+                        h('span', { className: 'acm-wsicon', 'aria-hidden': 'true' }, h(IconFolder, {})),
+                        h('div', { className: 'acm-wsbody' },
+                          h('div', { className: 'acm-wstitle', title: section.path || section.title }, section.title),
+                          h('div', { className: 'acm-wsmeta' },
+                            section.path === '' ? null : h('span', { className: 'acm-wspath', title: section.path }, section.path),
+                            h('span', null, t('workspace.meta', { count: section.conversations.length }))
                           )
-                        ),
-                        h('button', {
-                          type: 'button',
-                          className: 'acm-groupselect',
-                          'data-on': allGroupSelected ? 'true' : 'false',
-                          title: t('group.select.hint'),
-                          onClick: (event) => {
-                            event.stopPropagation();
-                            selectGroup(group.items);
-                          }
-                        }, allGroupSelected ? t('group.unselect') : t('group.select'))
+                        )
                       ),
-                      open ? h('ul', { className: 'acm-rows' },
-                        ...group.items.map((item) => h('li', {
-                          key: `${group.id}:${item.digest}`,
-                          className: 'acm-row',
-                          'data-selected': selected.has(item.digest) ? 'true' : 'false',
-                          'data-focus': focusDigest === item.digest ? 'true' : 'false'
-                        },
-                          h('label', { className: 'acm-check' },
-                            h('input', {
-                              type: 'checkbox',
-                              checked: selected.has(item.digest),
-                              'aria-label': item.name,
-                              onChange: () => toggleSelect(item.digest)
-                            })),
-                          h('button', {
-                            type: 'button',
-                            className: 'acm-main',
-                            title: impactLines(item, t).join(' '),
-                            onClick: () => setFocusDigest(item.digest),
-                            onMouseEnter: () => setFocusDigest(item.digest),
-                            onFocus: () => setFocusDigest(item.digest)
-                          },
-                            h('span', { className: 'acm-glyph' }, h(IconForItem, { item })),
-                            h('span', { className: 'acm-name' }, item.name),
-                            item.ext === '' ? null : h('span', { className: 'acm-tag' }, item.ext),
-                            item.refs > 1 ? h('span', { className: 'acm-tag shared' }, t('row.shared', { refs: item.refs })) : null,
-                            item.orphan === true ? h('span', { className: 'acm-tag' }, t('row.orphan')) : null,
-                            item.stored === false ? h('span', { className: 'acm-tag missing' }, t('row.missing')) : null
-                          ),
-                          h('span', { className: 'acm-size' }, formatBytes(item.bytes)),
-                          h('button', {
-                            type: 'button',
-                            className: 'acm-rowdelete',
-                            'aria-label': t('detail.delete'),
-                            title: t('detail.delete'),
-                            onClick: (event) => {
-                              event.stopPropagation();
-                              requestDelete([item.digest]);
-                            }
-                          }, h(IconTrash, {}))
-                        ))
-                      ) : null
-                    );
-                  })
+                      h('div', { className: 'acm-wslist' }, ...section.conversations.map(renderConversation))
+                    )))
           ),
           h('aside', { className: 'acm-aside' }, renderAside())
         ),

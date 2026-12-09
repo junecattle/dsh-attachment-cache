@@ -18,8 +18,9 @@ Nothing in DSH's UI tells you which conversation owns which bytes, or what happe
 
 ## Features
 
-- **Per-conversation inventory.** Every stored object mapped back to the conversations that reference it, grouped by category (images, documents, other) with the owning message as the group title.
+- **Per-conversation inventory.** Every stored object mapped back to the conversations that reference it, grouped by workspace and titled with your conversation name (rename it in the sidebar and the panel follows), with archived conversations in their own category.
 - **Explain-before-delete.** Selecting a row explains what the file is, how many conversations share it, and exactly what stops working if it is removed — attachments are content-addressed, so one object can serve many conversations.
+- **Fast reopen.** Session scans are cached per log (size + mtime); a warm start answers in about a millisecond, the host warms the cache shortly after boot, and the panel paints the previous inventory while it refreshes.
 - **Batch selection.** Per group (全选本组), per current filter (全选当前), or click-by-click, then one confirmed delete.
 - **Unreferenced sweep.** Objects no session references anymore are listed separately so you can reclaim them safely.
 - **Derived-cache cleanup.** `~/.dsh/cache/attachments` (request images) is regenerable; clear it whenever you like.

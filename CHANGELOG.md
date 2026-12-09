@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 — 2026-12-10
+
+Conversation identity and scan reuse.
+
+- Conversations are grouped by workspace. The panel reads the workspace registry from `~/.dsh/storages/workspace.json`, so each card sits under the workspace it belongs to, sessions that are not in any workspace fall into an "Unknown workspace" section, and archived sessions get their own "Archived conversations" category.
+- Cards show the conversation title (the name you gave it in the sidebar, `session/title` events) instead of the first message, with a `renamed` marker when the title came from an explicit rename, and the first-message excerpt is kept only as a fallback for logs that carry no title event.
+- Scans are cached per session log in `~/.dsh/cache/attachment-cache-manager/sessions-v1.json`, keyed by size and mtime. A warm start went from 2.7 s to about 1 ms; deletions and relocations do not invalidate the cache because it stores only log-derived facts.
+- The host warms that cache 8 s after boot, and the Client keeps the last payload at module scope, so reopening the panel paints the previous inventory immediately and refreshes in the background.
+- The stylesheet guard, busy guard, read-body guards and the polling ceiling from 0.1.3–0.1.5 are unchanged.
 ## 0.1.5 — 2026-12-10
 
 Last hardening pass on the Client half.

@@ -245,6 +245,158 @@ function titleOfEvents(events) {
   return undefined;
 }
 
+/**
+ * `session/title` is a log-only event, so the newest one wins. A title whose
+ * source is `user` is an explicit rename: it pins the name and must beat any
+ * later automatic one.
+ */
+function selectTitle(events) {
+  let automatic;
+  let renamed;
+  for (const event of events) {
+    if (event.type !== 'session/title') continue;
+    const data = event.data;
+    const value = typeof data?.title === 'string' ? data.title.replace(/\s+/g, ' ').trim() : '';
+    if (value === '') continue;
+    if (data?.source?.kind === 'user') renamed = value;
+    else automatic = value;
+  }
+  return { title: renamed ?? automatic, automatic, renamed: renamed !== undefined };
+}
+
+/** Workspace names, paths and the archived set live in the `workspace` storage domain. */
+async function readWorkspaceRegistry(home) {
+  let document;
+  try {
+    document = JSON.parse(await readFile(join(home, 'storages', 'workspace.json'), 'utf8'));
+  } catch {
+    return { workspaces: [], bySession: new Map(), archived: new Set(), available: false };
+  }
+  const global = document?.global ?? {};
+  const table = document?.tables?.workspaces ?? {};
+  const order = Array.isArray(global.workspaceIds) ? global.workspaceIds : Object.keys(table);
+  const workspaces = [];
+  const bySession = new Map();
+  for (const id of order) {
+    const record = table?.[id];
+    if (record === null || typeof record !== 'object') continue;
+    const raw = record.sessionIds;
+    const sessionIds = Array.isArray(raw)
+      ? raw
+      : typeof raw === 'string'
+        ? raw.split(/\s+/).filter((value) => value !== '')
+        : [];
+    workspaces.push({
+      id,
+      title: typeof record.title === 'string' ? record.title : '',
+      path: typeof record.path === 'string' ? record.path : '',
+      sessionIds
+    });
+    for (const sessionId of sessionIds) bySession.set(sessionId, id);
+  }
+  return {
+    workspaces,
+    bySession,
+    archived: new Set(Array.isArray(global.archivedSessionIds) ? global.archivedSessionIds : []),
+    available: true
+  };
+}
+
+/**
+ * Decoding every zstd log on each request costs seconds on a large history, so
+ * the per-log scan result is cached on disk and reused while size and mtime are
+ * unchanged. Entries hold log facts only — nothing about the attachment store —
+ * so a delete or a relocation never invalidates them.
+ */
+const SCAN_CACHE_VERSION = 1;
+
+function scanCachePath(home) {
+  return join(home, 'cache', 'attachment-cache-manager', 'sessions-v1.json');
+}
+
+async function readScanCache(home) {
+  try {
+    const document = JSON.parse(await readFile(scanCachePath(home), 'utf8'));
+    if (document?.version !== SCAN_CACHE_VERSION) return new Map();
+    const sessions = document?.sessions;
+    if (sessions === null || typeof sessions !== 'object') return new Map();
+    return new Map(Object.entries(sessions));
+  } catch {
+    return new Map();
+  }
+}
+
+async function writeScanCache(home, cache) {
+  try {
+    const file = scanCachePath(home);
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify({
+      version: SCAN_CACHE_VERSION,
+      updatedAt: Date.now(),
+      sessions: Object.fromEntries(cache)
+    }));
+  } catch {
+    // A cache that cannot be written only costs time on the next request.
+  }
+}
+
+async function scanSessionLog(log, warnings) {
+  let decoded;
+  try {
+    decoded = await readSessionLog(log.file, log.sizeBytes);
+  } catch (error) {
+    warnings.push(`cannot read ${log.id.slice(0, 8)}: ${errorText(error)}`);
+    return undefined;
+  }
+  if (decoded === undefined) {
+    warnings.push(`skipped oversized log ${log.id.slice(0, 8)}`);
+    return undefined;
+  }
+
+  const { header, events } = decoded;
+  const refs = new Map();
+  let occurrences = 0;
+  for (const record of events) {
+    if (record.type === 'turn/start' || record.type === 'step/start' || record.type === 'step/end') continue;
+    walkRefs(record.data, (ref) => {
+      occurrences += 1;
+      const digest = ref.attachmentId.slice('sha256:'.length).toLowerCase();
+      if (!DIGEST_PATTERN.test(digest)) return;
+      const kind = typeof ref.mediaType === 'string' && ref.mediaType.startsWith('image/') ? 'image' : 'file';
+      const existing = refs.get(digest);
+      if (existing !== undefined) {
+        existing.refs += 1;
+        if (existing.name === undefined && typeof ref.name === 'string') existing.name = ref.name;
+        return;
+      }
+      refs.set(digest, {
+        digest,
+        kind,
+        mediaType: typeof ref.mediaType === 'string' ? ref.mediaType : undefined,
+        name: typeof ref.name === 'string' ? ref.name : undefined,
+        refBytes: typeof ref.bytes === 'number' ? ref.bytes : undefined,
+        refs: 1
+      });
+    });
+  }
+
+  const picked = selectTitle(events);
+  return {
+    key: `${log.sizeBytes}|${log.mtimeMs}`,
+    id: typeof header?.id === 'string' ? header.id : log.id,
+    createdAt: typeof header?.createdAt === 'number' ? header.createdAt : undefined,
+    cwd: typeof header?.cwd === 'string' ? header.cwd : undefined,
+    isSubagent: header?.origin === 'subagent',
+    eventCount: events.length,
+    occurrences,
+    title: picked.title ?? titleOfEvents(events),
+    automaticTitle: picked.automatic,
+    renamed: picked.renamed,
+    refs: [...refs.values()]
+  };
+}
+
+
 async function listSessionLogs(home) {
   const base = join(home, 'sessions');
   const logs = [];
@@ -290,6 +442,10 @@ async function buildState() {
   const sessions = [];
   const referenceIndex = new Map();
 
+  const registry = await readWorkspaceRegistry(home);
+  const scanCache = await readScanCache(home);
+  const nextCache = new Map();
+
   const logs = typeof zstdDecompressSync === 'function'
     ? await listSessionLogs(home)
     : [];
@@ -298,57 +454,28 @@ async function buildState() {
     // Decoding is synchronous, so give the host a chance to answer other
     // requests between logs instead of stalling the event loop on the whole set.
     await new Promise((tick) => setImmediate(tick));
-    let decoded;
-    try {
-      decoded = await readSessionLog(log.file, log.sizeBytes);
-    } catch (error) {
-      warnings.push(`cannot read ${log.id.slice(0, 8)}: ${errorText(error)}`);
-      continue;
+    let scanned = scanCache.get(log.file);
+    if (scanned !== undefined && scanned.key !== `${log.sizeBytes}|${log.mtimeMs}`) scanned = undefined;
+    if (scanned === undefined) {
+      scanned = await scanSessionLog(log, warnings);
+      if (scanned === undefined) continue;
     }
-    if (decoded === undefined) {
-      warnings.push(`skipped oversized log ${log.id.slice(0, 8)}`);
-      continue;
-    }
+    nextCache.set(log.file, scanned);
 
-    const { header, events } = decoded;
-    const id = typeof header?.id === 'string' ? header.id : log.id;
-
-    const items = new Map();
-    let occurrences = 0;
-    for (const record of events) {
-      if (record.type === 'turn/start' || record.type === 'step/start' || record.type === 'step/end') continue;
-      walkRefs(record.data, (ref) => {
-        occurrences += 1;
-        const digest = ref.attachmentId.slice('sha256:'.length).toLowerCase();
-        if (!DIGEST_PATTERN.test(digest)) return;
-        const kind = typeof ref.mediaType === 'string' && ref.mediaType.startsWith('image/') ? 'image' : 'file';
-        const existing = items.get(digest);
-        if (existing !== undefined) {
-          existing.refs += 1;
-          if (existing.name === undefined && typeof ref.name === 'string') existing.name = ref.name;
-          return;
-        }
-        items.set(digest, {
-          digest,
-          kind,
-          mediaType: ref.mediaType,
-          name: typeof ref.name === 'string' ? ref.name : undefined,
-          refBytes: typeof ref.bytes === 'number' ? ref.bytes : undefined,
-          refs: 1
-        });
-        const indexed = referenceIndex.get(digest);
-        if (indexed === undefined) {
-          referenceIndex.set(digest, { sessionIds: new Set([id]), count: 1 });
-        } else {
-          indexed.count += 1;
-          indexed.sessionIds.add(id);
-        }
-      });
+    const id = typeof scanned.id === 'string' ? scanned.id : log.id;
+    for (const entry of scanned.refs) {
+      const indexed = referenceIndex.get(entry.digest);
+      if (indexed === undefined) {
+        referenceIndex.set(entry.digest, { sessionIds: new Set([id]), count: 1 });
+      } else {
+        indexed.count += 1;
+        indexed.sessionIds.add(id);
+      }
     }
 
     const resolved = [];
     let sessionBytes = 0;
-    for (const entry of items.values()) {
+    for (const entry of scanned.refs) {
       const object = entry.kind === 'image' ? images.get(entry.digest) : fileObjects.get(entry.digest);
       const alias = aliases.get(entry.digest);
       const stored = object !== undefined || alias !== undefined;
@@ -369,25 +496,32 @@ async function buildState() {
         stored,
         refs: entry.refs,
         aliasCount: alias?.names?.length ?? 0,
-        mtimeMs: object?.mtimeMs ?? alias?.mtimeMs ?? header?.createdAt ?? log.mtimeMs ?? 0
+        mtimeMs: object?.mtimeMs ?? alias?.mtimeMs ?? scanned.createdAt ?? log.mtimeMs ?? 0
       });
     }
     resolved.sort((left, right) => right.bytes - left.bytes);
     if (resolved.length === 0) continue;
 
+    const workspaceId = registry.bySession.get(id);
     sessions.push({
       id,
-      title: titleOfEvents(events),
-      createdAt: typeof header?.createdAt === 'number' ? header.createdAt : undefined,
-      cwd: typeof header?.cwd === 'string' ? header.cwd : undefined,
-      isSubagent: header?.origin === 'subagent',
+      title: scanned.title,
+      automaticTitle: scanned.automaticTitle,
+      renamed: scanned.renamed === true,
+      workspaceId,
+      archived: registry.archived.has(id),
+      createdAt: scanned.createdAt,
+      cwd: scanned.cwd,
+      isSubagent: scanned.isSubagent === true,
       sizeBytes: log.sizeBytes,
-      eventCount: events.length,
-      occurrences,
+      eventCount: scanned.eventCount,
+      occurrences: scanned.occurrences,
       items: resolved,
       bytes: sessionBytes
     });
   }
+
+  await writeScanCache(home, nextCache);
 
   const orphans = [];
   const all = new Map();
@@ -460,6 +594,13 @@ async function buildState() {
       itemCount: sessions.reduce((total, session) => total + session.items.length, 0)
     },
     sessions,
+    workspaces: registry.workspaces.map((workspace) => ({
+      id: workspace.id,
+      title: workspace.title,
+      path: workspace.path,
+      sessionCount: workspace.sessionIds.length
+    })),
+    workspaceRegistry: registry.available,
     orphans,
     derived: {
       requestImages: requestImages.length,
@@ -1195,4 +1336,11 @@ export function apply(ctx) {
   } catch (error) {
     console.warn('[attachment-cache] route registration failed:', errorText(error));
   }
+
+  // Build the inventory once the host has settled, so opening the panel reads a
+  // warm cache instead of waiting for every session log to decode.
+  const timer = setTimeout(() => {
+    stateCached().catch((error) => console.warn('[attachment-cache] warm-up failed:', errorText(error)));
+  }, 8000);
+  timer.unref?.();
 }
