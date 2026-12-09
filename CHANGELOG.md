@@ -1,3 +1,10 @@
+## 0.3.0 — 2026-12-10
+
+Workspace folding and an always-visible footprint readout.
+
+- Workspace sections fold. The workspace header is a button with a chevron: clicking it hides every conversation card under that workspace, and the toolbar's expand/collapse-all now clears or fills both levels at once.
+- The composer dock shows how much the open conversation stores: 附件 834 MB · 12 项 next to the token counters. It reads the same cached inventory the panel uses (60 s), shows nothing for a conversation without attachments, and opens the panel when clicked.
+- Isolation audit: the client touches no global beyond the module registration, one deduplicated <style data-plugin-css> tag and timers; every one of the 175 CSS rules is scoped to .acm-; slot ids (ttachment-cache-manager, ttachment-cache-usage), the locale namespace ttachment-cache and the route prefix /attachment-cache-manager are unique to this package, and both registrations are additive, so other dock or panel entries are untouched.
 # Changelog
 
 ## 0.2.1 — 2026-12-10
@@ -60,3 +67,4 @@ First public release.
 - Derived-cache cleanup for `~/.dsh/cache/attachments`.
 - Storage relocation through an NTFS directory junction: copy → digest-level verification → junction swap, in `move`, `keep-backup` or `switch` mode, with progress polling and one-click undo.
 - Host half reads session logs from disk (zstd multi-frame) instead of calling the live `sessionPersistence` service, and never lets a rejected promise escape a route handler.
+

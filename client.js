@@ -31,6 +31,9 @@ window.__ModuleLoader__.load({
         'toolbar.delete': '删除选中',
         'toolbar.refresh': '重新扫描',
         'storage.action': '存储位置',
+        'usage.label': '附件',
+        'usage.count': '{count} 项',
+        'usage.tip': '本对话附件：图片 {images} 个、文件 {files} 个，共 {size}。点击打开附件缓存面板。',
         'storage.title': '附件存储位置',
         'storage.current': '当前目录',
         'storage.linked': '目录联接指向',
@@ -181,6 +184,9 @@ window.__ModuleLoader__.load({
         'toolbar.delete': 'Delete selected',
         'toolbar.refresh': 'Rescan',
         'storage.action': 'Location',
+        'usage.label': 'attachments',
+        'usage.count': '{count}',
+        'usage.tip': 'Attachments in this conversation: {images} images, {files} files, {size} in total. Click to open the attachment cache panel.',
         'storage.title': 'Attachment storage location',
         'storage.current': 'Current directory',
         'storage.linked': 'Junction points at',
@@ -415,6 +421,12 @@ window.__ModuleLoader__.load({
           '.acm-wsmeta{display:flex;align-items:center;gap:8px;min-width:0;color:var(--dsw-alias-label-secondary);font-size:11px;font-variant-numeric:tabular-nums}',
           '.acm-wspath{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;opacity:.85}',
           '.acm-wslist{padding-left:2px}',
+    '.acm-wshead{cursor:pointer;border-radius:10px;transition:background .12s ease}',
+    '.acm-wshead:hover{background:var(--dsw-alias-bg-layer-1)}',
+    '.acm-wshead:focus-visible{outline:2px solid var(--acm-blue);outline-offset:2px}',
+    '.acm-wslead{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:8px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2)}',
+    '.acm-ws[data-open="true"] .acm-wslead{color:var(--acm-blue);background:#2563eb1a}',
+    '.acm-ws[data-open="false"] .acm-wslist{display:none}',
           '.acm-group{border:1px solid var(--dsw-alias-border-l1);border-radius:14px;margin-bottom:10px;background:var(--dsw-alias-bg-layer-1);overflow:hidden;transition:border-color .15s ease}',
           '.acm-group:hover{border-color:var(--dsw-alias-border-l2)}',
           '.acm-group[data-open="true"]{border-color:var(--dsw-alias-border-l2)}',
@@ -453,6 +465,12 @@ window.__ModuleLoader__.load({
           '.acm-rowdelete{appearance:none;border:0;background:transparent;cursor:pointer;border-radius:6px;padding:2px;display:inline-flex;color:var(--dsw-alias-state-error-primary)}',
           '.acm-status{padding:24px 4px;color:var(--dsw-alias-label-secondary);display:flex;flex-direction:column;gap:10px;align-items:flex-start}',
           '.acm-status.error{color:var(--dsw-alias-state-error-primary)}',
+    '.acm-usage{display:inline-flex;align-items:center;gap:5px;border:0;background:none;padding:0 2px;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;line-height:1.6;cursor:pointer;opacity:.9}',
+    '.acm-usage:hover{color:var(--dsw-alias-label-primary);opacity:1}',
+    '.acm-usage:focus-visible{outline:2px solid var(--acm-blue);outline-offset:2px;border-radius:6px}',
+    '.acm-usage .acm-usageglyph{display:inline-flex;color:var(--acm-blue)}',
+    '.acm-usage .acm-usagev{color:var(--dsw-alias-label-primary);font-weight:600}',
+    '.acm-usage .acm-usagec{opacity:.7}',
           '.acm-detail{display:flex;flex-direction:column;gap:12px}',
           '.acm-detail h2{margin:0;font-size:13px;font-weight:600;line-height:20px}',
           '.acm-detail h3{margin:0;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}',
@@ -627,6 +645,7 @@ window.__ModuleLoader__.load({
       const [selected, setSelected] = useState(() => new Set());
       const [focusDigest, setFocusDigest] = useState(null);
       const [expanded, setExpanded] = useState(() => new Set());
+      const [collapsedWs, setCollapsedWs] = useState(() => new Set());
       const [confirm, setConfirm] = useState(null);
       const [busy, setBusy] = useState(null);
       const [toast, setToast] = useState(null);
@@ -787,6 +806,15 @@ window.__ModuleLoader__.load({
             if (open) next.add(id);
             else next.delete(id);
           }
+          return next;
+        });
+      }, []);
+
+      const toggleWorkspace = useCallback((id) => {
+        setCollapsedWs((current) => {
+          const next = new Set(current);
+          if (next.has(id)) next.delete(id);
+          else next.add(id);
           return next;
         });
       }, []);
@@ -1196,10 +1224,12 @@ window.__ModuleLoader__.load({
             type: 'button',
             className: 'acm-button solid green',
             disabled: groups.length === 0,
+            title: t('toolbar.expandAll.hint'),
             onClick: () => {
               const ids = groups.map((group) => group.id);
               const allOpen = ids.length > 0 && ids.every((id) => expanded.has(id));
               toggleAllGroups(ids, !allOpen);
+              setCollapsedWs(allOpen ? new Set(sections.filter((section) => section.kind !== 'orphans').map((section) => section.id)) : new Set());
             }
           }, groups.length > 0 && groups.every((group) => expanded.has(group.id)) ? t('toolbar.collapseAll') : t('toolbar.expandAll')),
           h('span', { className: 'acm-spacer' }),
@@ -1235,19 +1265,40 @@ window.__ModuleLoader__.load({
                   ? h('div', { className: 'acm-status' }, state.sessions.length === 0 ? t('status.empty') : t('status.noMatch'))
                   : sections.map((section) => (section.kind === 'orphans'
                     ? renderConversation(section)
-                    : h('section', { className: 'acm-ws', key: section.id, 'data-kind': section.kind },
-                      h('div', { className: 'acm-wshead' },
-                        h('span', { className: 'acm-wsicon', 'aria-hidden': 'true' }, h(IconFolder, {})),
-                        h('div', { className: 'acm-wsbody' },
-                          h('div', { className: 'acm-wstitle', title: section.path || section.title }, section.title),
-                          h('div', { className: 'acm-wsmeta' },
-                            section.path === '' ? null : h('span', { className: 'acm-wspath', title: section.path }, section.path),
-                            h('span', null, t('workspace.meta', { count: section.conversations.length }))
+                    : (() => {
+                      const wsOpen = !collapsedWs.has(section.id);
+                      return h('section', {
+                        className: 'acm-ws',
+                        key: section.id,
+                        'data-kind': section.kind,
+                        'data-open': wsOpen ? 'true' : 'false'
+                      },
+                        h('div', {
+                          className: 'acm-wshead',
+                          role: 'button',
+                          tabIndex: 0,
+                          'aria-expanded': wsOpen,
+                          title: section.path || section.title,
+                          onClick: () => toggleWorkspace(section.id),
+                          onKeyDown: (event) => {
+                            if (event.key !== 'Enter' && event.key !== ' ') return;
+                            event.preventDefault();
+                            toggleWorkspace(section.id);
+                          }
+                        },
+                          h('span', { className: 'acm-wslead', 'aria-hidden': 'true' }, h(IconChevron, { open: wsOpen })),
+                          h('span', { className: 'acm-wsicon', 'aria-hidden': 'true' }, h(IconFolder, {})),
+                          h('div', { className: 'acm-wsbody' },
+                            h('div', { className: 'acm-wstitle' }, section.title),
+                            h('div', { className: 'acm-wsmeta' },
+                              section.path === '' ? null : h('span', { className: 'acm-wspath' }, section.path),
+                              h('span', null, t('workspace.meta', { count: section.conversations.length }))
+                            )
                           )
-                        )
-                      ),
-                      h('div', { className: 'acm-wslist' }, ...section.conversations.map(renderConversation))
-                    )))
+                        ),
+                        wsOpen ? h('div', { className: 'acm-wslist' }, ...section.conversations.map(renderConversation)) : null
+                      );
+                    })()))
           ),
           h('aside', { className: 'acm-aside' }, renderAside())
         ),
@@ -1488,6 +1539,108 @@ window.__ModuleLoader__.load({
       return h(PanelBoundary, null, h(Panel, props));
     }
 
+    // ------------------------------------------------------------ composer dock chip
+    //
+    // A one-line readout of how much this conversation stores, in the ambient row
+    // under the composer. It reuses the panel's own /state payload through a short
+    // module-level cache, so switching conversations does not re-scan anything.
+    let layoutService;
+    let usageCache = { at: 0, sessions: null };
+
+    async function readUsage() {
+      const now = Date.now();
+      if (usageCache.sessions !== null && now - usageCache.at < 60000) return usageCache.sessions;
+      const response = await fetch(`${API}/state`);
+      if (!response.ok) throw new Error(`state ${response.status}`);
+      const payload = await response.json();
+      const sessions = new Map();
+      for (const session of Array.isArray(payload?.sessions) ? payload.sessions : []) {
+        if (session === null || typeof session !== 'object' || typeof session.id !== 'string') continue;
+        let bytes = 0;
+        let images = 0;
+        let files = 0;
+        for (const item of Array.isArray(session.items) ? session.items : []) {
+          bytes += Number(item?.bytes) || 0;
+          if (item?.kind === 'image') images += 1;
+          else files += 1;
+        }
+        sessions.set(session.id, { bytes, images, files, count: images + files });
+      }
+      usageCache = { at: now, sessions };
+      return sessions;
+    }
+
+    function UsageChip(props) {
+      const t = typeof props.t === 'function' ? props.t : fallbackT;
+      const sessionId = typeof props.sessionId === 'string' && props.sessionId !== '' ? props.sessionId : null;
+      const [usage, setUsage] = useState(null);
+
+      useEffect(() => {
+        if (sessionId === null) return undefined;
+        let alive = true;
+        readUsage()
+          .then((sessions) => {
+            if (!alive) return;
+            setUsage(sessions.get(sessionId) ?? { bytes: 0, images: 0, files: 0, count: 0 });
+          })
+          .catch(() => {
+            if (alive) setUsage(null);
+          });
+        return () => {
+          alive = false;
+        };
+      }, [sessionId]);
+
+      if (sessionId === null || usage === null || usage.count === 0) return null;
+
+      const openPanel = () => {
+        try {
+          if (layoutService !== undefined && typeof layoutService.selectPanel === 'function') layoutService.selectPanel(PANEL_ID);
+        } catch {
+          /* no layout service: the chip stays informational */
+        }
+      };
+
+      return h('button', {
+        type: 'button',
+        className: 'acm-usage',
+        title: t('usage.tip', {
+          images: usage.images,
+          files: usage.files,
+          size: formatBytes(usage.bytes)
+        }),
+        onClick: openPanel
+      },
+      h('span', { className: 'acm-usageglyph', 'aria-hidden': 'true' }, h(IconPanel, { size: 13 })),
+      h('span', null, t('usage.label')),
+      h('span', { className: 'acm-usagev' }, formatBytes(usage.bytes)),
+      h('span', { className: 'acm-usagec' }, t('usage.count', { count: usage.count })));
+    }
+
+    class UsageBoundary extends React.Component {
+      constructor(props) {
+        super(props);
+        this.state = { failed: false };
+      }
+
+      static getDerivedStateFromError() {
+        return { failed: true };
+      }
+
+      componentDidCatch(error, info) {
+        console.warn('[attachment-cache] dock chip failed', error, info);
+      }
+
+      render() {
+        if (this.state.failed) return null;
+        return this.props.children;
+      }
+    }
+
+    function UsageShell(props) {
+      return h(UsageBoundary, null, h(UsageChip, props));
+    }
+
     function slotHasEntry(ctx, key, predicate) {
       try {
         const entries = typeof ctx.slots.entriesOfSlot === 'function' ? ctx.slots.entriesOfSlot(key) : [];
@@ -1562,6 +1715,28 @@ window.__ModuleLoader__.load({
                 }, PanelShell);
               } catch (error) {
                 console.warn('[attachment-cache] panel registration failed', error);
+                return undefined;
+              }
+            });
+          }
+
+          try {
+            layoutService = typeof ctx.get === 'function' ? (ctx.get('layout') ?? ctx.layout) : ctx.layout;
+          } catch {
+            layoutService = undefined;
+          }
+
+          if (!slotHasEntry(ctx, 'conversation.composer.dock', (entry) => entry?.id === 'attachment-cache-usage')) {
+            ctx.slots.inject('conversation.composer.dock', () => {
+              try {
+                return ctx.slots.register({
+                  name: 'conversation.composer.dock',
+                  id: 'attachment-cache-usage',
+                  order: 6,
+                  locale: NS
+                }, UsageShell);
+              } catch (error) {
+                console.warn('[attachment-cache] dock registration failed', error);
                 return undefined;
               }
             });
