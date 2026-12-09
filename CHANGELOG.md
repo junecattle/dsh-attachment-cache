@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 — 2026-12-09
+
+Startup-failure guidance, no behaviour change.
+
+- Documented the two ways this plugin can appear to break `dsh` startup: a leftover process holding port 3080 (`EADDRINUSE`), and a profile that installs the plugin through a symlink into a folder or drive that is not available at boot. Recommend a repository install, which copies the package into the profile.
+- Documented that a relocated store whose target disk is offline blocks startup, and how to remove the junction without touching the data on the other disk.
+
 ## 0.1.0 — 2026-11-08
 
 First public release.

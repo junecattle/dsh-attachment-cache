@@ -106,6 +106,28 @@ The plugin never calls into DSH's attachment service internals and never writes 
 
 Everything is local. The panel reads files under `~/.dsh` and serves previews over the authenticated localhost route of your own DSH instance; nothing is uploaded anywhere.
 
+## Troubleshooting
+
+**`dsh` exits with `startup failed: ... EADDRINUSE ... 127.0.0.1:3080`.**
+A previous DSH process still owns the web port. Closing a terminal window does not always terminate it on Windows, so the next launch finds the port taken and stops before serving the UI. Find the owner and stop it:
+
+```powershell
+Get-NetTCPConnection -LocalPort 3080 -State Listen | Select-Object OwningProcess
+Stop-Process -Id <pid>
+```
+
+**Install from the repository, not from a local folder.** `dsh plugin add E:\path` and `add link:...` record a symlink in the profile; if that folder or its drive is unavailable — a removable disk not mounted yet at login, a renamed directory — DSH cannot resolve the bundle at startup and refuses to boot. A repository install copies the package into the profile instead:
+
+```sh
+dsh plugin --profile web add github:junecattle/dsh-attachment-cache
+```
+
+**A relocated store whose target disk is offline blocks startup.** The harness's own attachment plugin reads `~/.dsh/attachments`; when the junction points at a path that is not there, that plugin fails and the app does not start. Reconnect the disk at the same path, or remove the junction (the data on the other disk stays untouched) and let DSH start with an empty store:
+
+```powershell
+cmd /c rmdir "%USERPROFILE%\.dsh\attachments\v1"
+```
+
 ## Development
 
 ```sh

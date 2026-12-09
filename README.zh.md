@@ -101,6 +101,28 @@ dsh plugin --profile web add github:junecattle/dsh-attachment-cache
 
 全部本地完成。面板只读 `~/.dsh` 下的文件，预览通过你自己 DSH 实例的本地鉴权路由返回，不上传任何数据。
 
+## 排错
+
+**`dsh` 报 `startup failed: ... EADDRINUSE ... 127.0.0.1:3080` 后退出。**
+上一次的 DSH 进程还占着端口。Windows 上关掉终端窗口不一定会结束它，于是下一次启动发现端口被占，在提供界面之前就停了。找到占用者并结束：
+
+```powershell
+Get-NetTCPConnection -LocalPort 3080 -State Listen | Select-Object OwningProcess
+Stop-Process -Id <pid>
+```
+
+**从仓库安装，不要从本地文件夹安装。**`dsh plugin add E:\path` 和 `add link:...` 会在配置档里记录一个符号链接；一旦那个目录或它所在的磁盘暂时不可用（例如移动硬盘登录后还没挂载、目录被改名），DSH 启动时就无法解析这个 bundle，直接起不来。从仓库安装会把包复制进配置档：
+
+```sh
+dsh plugin --profile web add github:junecattle/dsh-attachment-cache
+```
+
+**迁移后的存储所在磁盘离线会阻止启动。**Harness 自带的附件插件要读 `~/.dsh/attachments`，目录联接指向的路径不存在时它会失败，整个应用起不来。把磁盘按原路径接回来，或者删掉联接（另一个磁盘上的数据不受影响），让 DSH 以空存储启动：
+
+```powershell
+cmd /c rmdir "%USERPROFILE%\.dsh\attachments\v1"
+```
+
 ## 开发
 
 ```sh
