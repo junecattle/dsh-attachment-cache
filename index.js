@@ -295,6 +295,9 @@ async function buildState() {
     : [];
 
   for (const log of logs) {
+    // Decoding is synchronous, so give the host a chance to answer other
+    // requests between logs instead of stalling the event loop on the whole set.
+    await new Promise((tick) => setImmediate(tick));
     let decoded;
     try {
       decoded = await readSessionLog(log.file, log.sizeBytes);
@@ -1077,6 +1080,14 @@ async function dispatch(ctx, req, res) {
   const sub = url.pathname.slice(ROUTE_PREFIX.length) || '/';
   const home = dshHomeDir();
 
+  // Mutating the store while it is being copied would corrupt the copy, so the
+  // two kinds of write take turns.
+  if (req.method === 'POST' && (sub === '/delete' || sub === '/clear-derived')
+    && relocateJob !== null && !relocateJob.done) {
+    sendJson(res, 409, { error: 'busy', message: '存储迁移进行中，请稍后再试' });
+    return;
+  }
+
   if (req.method === 'GET' && sub === '/state') {
     sendJson(res, 200, await stateCached());
     return;
@@ -1174,7 +1185,9 @@ export function apply(ctx) {
   };
 
   try {
-    ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, handler }), 'attachment-cache-manager: http routes');
+    const register = () => ctx.webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, handler });
+    if (typeof ctx.effect === 'function') ctx.effect(register, 'attachment-cache-manager: http routes');
+    else register();
   } catch (error) {
     console.warn('[attachment-cache] route registration failed:', errorText(error));
   }

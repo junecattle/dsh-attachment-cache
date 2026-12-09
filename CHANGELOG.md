@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3 — 2026-12-10
+
+Hardening after a full failure-mode audit; no feature change.
+
+- The inventory yields to the event loop between session logs, so a scan on a large store no longer freezes the whole Web UI for about a second.
+- Deletion and derived-cache cleanup answer `409 busy` while a relocation job is copying, instead of mutating the store under the copy.
+- Route registration falls back to a direct `webServer.register` when `ctx.effect` is unavailable, so the endpoints never silently disappear.
+- Client: slot registration errors are caught inside the injection callback (previously only the call that set the callback up was guarded), and progress polling stops after ~6 minutes with a readable message instead of polling forever.
+
 ## 0.1.2 — 2026-12-10
 
 Client half fix: the module registered itself under its old private name.

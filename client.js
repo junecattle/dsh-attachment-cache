@@ -72,6 +72,7 @@ window.__ModuleLoader__.load({
         'storage.err.busy': '已有任务在进行',
         'storage.err.no-store': '当前还没有附件存储',
         'storage.err.failed': '操作失败',
+    'storage.err.timeout': '任务长时间没有进展，已停止等待；请回到面板重新扫描后再试',
         'toolbar.clearDerived': '清理派生缓存',
         'toolbar.scanning': '扫描中…',
         'toolbar.clearing': '清理中…',
@@ -217,6 +218,7 @@ window.__ModuleLoader__.load({
         'storage.err.busy': 'Another task is running',
         'storage.err.no-store': 'There is no attachment store yet',
         'storage.err.failed': 'Operation failed',
+    'storage.err.timeout': 'The task stopped making progress; reopen the panel to rescan and try again',
         'toolbar.clearDerived': 'Clear derived cache',
         'toolbar.scanning': 'Scanning…',
         'toolbar.clearing': 'Clearing…',
@@ -762,7 +764,17 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (storageJob === null || storageJob.done === true) return undefined;
         let cancelled = false;
+        let ticks = 0;
         const timer = window.setInterval(() => {
+          ticks += 1;
+          if (ticks > 400) {
+            // ~6 minutes without a result: stop polling instead of hammering a
+            // job that will never finish.
+            window.clearInterval(timer);
+            setBusy(null);
+            setToast({ text: t('storage.err.timeout') });
+            return;
+          }
           void (async () => {
             try {
               const response = await fetch(`${API}/relocate`);
@@ -1427,21 +1439,35 @@ window.__ModuleLoader__.load({
           const translate = (key, params) => t(key, params);
 
           if (!slotHasEntry(ctx, 'sidebar.panellist', (entry) => entry?.id === PANEL_ID)) {
-            ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-              name: 'sidebar.panellist',
-              id: PANEL_ID,
-              order: 40,
-              locale: NS,
-              label: () => translate('panel')
-            }, IconPanel));
+            ctx.slots.inject('sidebar.panellist', () => {
+              try {
+                return ctx.slots.register({
+                  name: 'sidebar.panellist',
+                  id: PANEL_ID,
+                  order: 40,
+                  locale: NS,
+                  label: () => translate('panel')
+                }, IconPanel);
+              } catch (error) {
+                console.warn('[attachment-cache] panellist registration failed', error);
+                return undefined;
+              }
+            });
           }
 
           if (!slotHasEntry(ctx, 'main', (entry) => entry?.key === PANEL_ID)) {
-            ctx.slots.inject('main', () => ctx.slots.register({
-              name: 'main',
-              key: PANEL_ID,
-              locale: NS
-            }, PanelShell));
+            ctx.slots.inject('main', () => {
+              try {
+                return ctx.slots.register({
+                  name: 'main',
+                  key: PANEL_ID,
+                  locale: NS
+                }, PanelShell);
+              } catch (error) {
+                console.warn('[attachment-cache] panel registration failed', error);
+                return undefined;
+              }
+            });
           }
         } catch (error) {
           console.warn('[attachment-cache] client setup failed', error);
