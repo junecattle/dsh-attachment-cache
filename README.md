@@ -35,7 +35,7 @@ Nothing in DSH's UI tells you which conversation owns which bytes, or what happe
 dsh plugin --profile web add github:junecattle/dsh-attachment-cache
 ```
 
-Restart DSH, open **Settings → Plugins**, enable **Attachment cache manager**, then click the archive icon in the sidebar.
+Restart DSH, open **Settings → Plugins**, enable **Attachment cache manager**, then click the attachment card at the bottom of the sidebar (or the `附件` chip under the composer).
 
 Updating later:
 
@@ -94,7 +94,7 @@ Notes:
 - **Host half** (`index.js`) registers routes under `/attachment-cache-manager`, guarded by the host's connection fence, and reads:
   - the attachment store (`objects`, `file-objects`, `files`, `request-images`),
   - session logs (`~/.dsh/sessions/<workspace>/<session>/session.v4.jsonl.zstd`, zstd multi-frame) purely to map `sha256:<digest>` references to conversations.
-- **Client half** (`client.js`) registers a `sidebar.panellist` icon and a keyed `main` page; all visible text goes through the client locale.
+- **Client half** (`client.js`) registers a `sidebar.footer.action` readout, a `conversation.composer.dock` chip and a keyed `main` page; all visible text goes through the client locale.
 - Deletions only happen through an explicit `POST /delete` after the confirmation dialog.
 
 The plugin never calls into DSH's attachment service internals and never writes to session logs, so a DSH update cannot corrupt the store through it.
@@ -142,9 +142,9 @@ Layout:
 
 ```
 index.js            host half: inventory, delete, relocation routes
-client.js           client half: sidebar icon + panel page
+client.js           client half: footer readout, composer chip, panel page
 locale/{en,zh}.json plugin display metadata
-icon.svg            sidebar icon
+icon.svg            storefront icon (vector)
 cordis.patch.yml    bundle patch
 market/             catalog entry submitted to awesome-dsh-plugin
 scripts/            check + publish helpers

@@ -35,11 +35,15 @@ window.__ModuleLoader__.load({
         'usage.count': '{count} 项',
         'usage.tip': '本对话附件：图片 {images} 个、文件 {files} 个，共 {size}。点击打开附件缓存面板。',
         'footer.label': '附件缓存',
-        'footer.total': '全部 {size}',
-        'footer.session': '本对话 {size} · {count} 项',
-        'footer.tip': '固定在左下角的附件占用概览：本对话 {size}、{count} 项；全部存储 {total}。点击打开面板。',
+        'footer.self': '本对话',
+        'footer.all': '全部',
+        'footer.none': '—',
+        'footer.session': '{size} · {count} 项',
+        'footer.total': '{size} · {count} 项',
+        'footer.tip': '本对话 {size}（{count} 项），全部存储 {total}（{totalCount} 项）。点击打开附件缓存面板。',
         'back.action': '回到当前对话',
         'back.tip': '收起附件缓存面板，回到你刚才的对话（不会中断任何任务）',
+        'back.hint': '返回后对话仍停在原来的位置，可以继续工作',
         'storage.title': '附件存储位置',
         'storage.current': '当前目录',
         'storage.linked': '目录联接指向',
@@ -194,11 +198,15 @@ window.__ModuleLoader__.load({
         'usage.count': '{count}',
         'usage.tip': 'Attachments in this conversation: {images} images, {files} files, {size} in total. Click to open the attachment cache panel.',
         'footer.label': 'Attachment cache',
-        'footer.total': '{size} total',
-        'footer.session': 'This chat {size} · {count}',
-        'footer.tip': 'Pinned at the sidebar foot: this conversation stores {size} across {count} items; the whole store holds {total}. Click to open the panel.',
+        'footer.self': 'This chat',
+        'footer.all': 'All',
+        'footer.none': '—',
+        'footer.session': '{size} · {count}',
+        'footer.total': '{size} · {count}',
+        'footer.tip': 'This conversation: {size} ({count} items). Whole store: {total} ({totalCount} items). Click to open the panel.',
         'back.action': 'Back to chat',
         'back.tip': 'Closes the attachment cache panel and returns to the conversation you were reading. Nothing is interrupted.',
+        'back.hint': 'The conversation stays exactly where you left it',
         'storage.title': 'Attachment storage location',
         'storage.current': 'Current directory',
         'storage.linked': 'Junction points at',
@@ -421,6 +429,8 @@ window.__ModuleLoader__.load({
           '.acm-button.danger.solid{background:var(--acm-rose);color:#fff;border-color:transparent}',
           '.acm-button.danger.solid:hover:not(:disabled){filter:brightness(1.08)}',
           '.acm-body{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px}',
+          '.acm-footbar{flex:none;display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:10px 24px;border-top:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}',
+          '.acm-footbar .acm-footbarhint{font-size:12px;color:var(--dsw-alias-label-secondary);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
           '.acm-list{min-height:0;overflow:auto;padding:16px 24px 40px}',
           '.acm-aside{min-height:0;overflow:auto;padding:18px 20px;border-left:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}',
           '.acm-ws{margin-bottom:18px}',
@@ -489,8 +499,9 @@ window.__ModuleLoader__.load({
     '.acm-foot .frow{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;font-size:11.5px;line-height:1.5;color:var(--dsw-alias-label-secondary)}',
     '.acm-foot .frow .fglyph{display:inline-flex;color:var(--acm-blue);flex:none}',
     '.acm-foot .frow .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-    '.acm-foot .fval{font-size:13px;font-weight:600;line-height:1.4;color:var(--dsw-alias-label-primary)}',
-    '.acm-foot .fsub{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-secondary);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.acm-foot .fkv{display:flex;align-items:baseline;justify-content:space-between;gap:10px;width:100%;min-width:0;font-size:11.5px;line-height:1.5}',
+    '.acm-foot .fk{flex:none;color:var(--dsw-alias-label-secondary)}',
+    '.acm-foot .fv{min-width:0;color:var(--dsw-alias-label-primary);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.acm-foot.compact{width:32px;height:32px;padding:0;align-items:center;justify-content:center;flex:none}',
     '.acm-foot.compact:hover .fglyph{color:var(--dsw-alias-label-primary)}',
     '.acm-back{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;margin-left:auto;border:1px solid transparent;border-radius:9px;background:var(--acm-blue);color:#fff;font:inherit;font-size:12px;font-weight:500;cursor:pointer;flex:none}',
@@ -678,7 +689,7 @@ window.__ModuleLoader__.load({
       const [selected, setSelected] = useState(() => new Set());
       const [focusDigest, setFocusDigest] = useState(null);
       const [expanded, setExpanded] = useState(() => new Set());
-      const [collapsedWs, setCollapsedWs] = useState(() => new Set());
+      const [openWs, setOpenWs] = useState(() => new Set());
       const [confirm, setConfirm] = useState(null);
       const [busy, setBusy] = useState(null);
       const [toast, setToast] = useState(null);
@@ -844,7 +855,7 @@ window.__ModuleLoader__.load({
       }, []);
 
       const toggleWorkspace = useCallback((id) => {
-        setCollapsedWs((current) => {
+        setOpenWs((current) => {
           const next = new Set(current);
           if (next.has(id)) next.delete(id);
           else next.add(id);
@@ -1276,7 +1287,7 @@ window.__ModuleLoader__.load({
               const ids = groups.map((group) => group.id);
               const allOpen = ids.length > 0 && ids.every((id) => expanded.has(id));
               toggleAllGroups(ids, !allOpen);
-              setCollapsedWs(allOpen ? new Set(sections.filter((section) => section.kind !== 'orphans').map((section) => section.id)) : new Set());
+              setOpenWs(allOpen ? new Set() : new Set(sections.filter((section) => section.kind !== 'orphans').map((section) => section.id)));
             }
           }, groups.length > 0 && groups.every((group) => expanded.has(group.id)) ? t('toolbar.collapseAll') : t('toolbar.expandAll')),
           h('span', { className: 'acm-spacer' }),
@@ -1313,7 +1324,7 @@ window.__ModuleLoader__.load({
                   : sections.map((section) => (section.kind === 'orphans'
                     ? renderConversation(section)
                     : (() => {
-                      const wsOpen = !collapsedWs.has(section.id);
+                      const wsOpen = openWs.has(section.id);
                       return h('section', {
                         className: 'acm-ws',
                         key: section.id,
@@ -1348,6 +1359,15 @@ window.__ModuleLoader__.load({
                     })()))
           ),
           h('aside', { className: 'acm-aside' }, renderAside())
+        ),
+        h('div', { className: 'acm-footbar' },
+          h('button', {
+            type: 'button',
+            className: 'acm-button solid blue',
+            title: t('back.tip'),
+            onClick: backToConversation
+          }, h(IconBack, { size: 14 }), t('back.action')),
+          h('span', { className: 'acm-footbarhint' }, t('back.hint'))
         ),
         toast === null ? null : h('div', { className: 'acm-toast', role: 'status' }, toast.text),
         storageOpen ? renderStorageModal() : null,
@@ -1730,15 +1750,17 @@ window.__ModuleLoader__.load({
       };
 
       const session = snapshot.session;
-      const value = session !== null && session.count > 0 ? session.bytes : snapshot.total;
-      const sub = session !== null && session.count > 0
-        ? t('footer.session', { size: formatBytes(snapshot.total), count: snapshot.itemCount })
-        : t('footer.total', { size: formatBytes(snapshot.total) });
+      const sessionKnown = session !== null && session.count > 0;
       const tip = t('footer.tip', {
-        size: formatBytes(value),
-        count: session !== null ? session.count : 0,
-        total: formatBytes(snapshot.total)
+        size: sessionKnown ? formatBytes(session.bytes) : '—',
+        count: sessionKnown ? session.count : 0,
+        total: formatBytes(snapshot.total),
+        totalCount: snapshot.itemCount
       });
+      const selfText = sessionKnown
+        ? t('footer.session', { size: formatBytes(session.bytes), count: session.count })
+        : t('footer.none');
+      const allText = t('footer.total', { size: formatBytes(snapshot.total), count: snapshot.itemCount });
 
       if (props.wide === false) {
         return h('button', {
@@ -1760,8 +1782,14 @@ window.__ModuleLoader__.load({
         h('span', { className: 'fglyph', 'aria-hidden': 'true' }, h(IconPanel, { size: 12 })),
         h('span', { className: 'fname' }, t('footer.label'))
       ),
-      h('span', { className: 'fval' }, formatBytes(value)),
-      h('span', { className: 'fsub' }, sub));
+      h('span', { className: 'fkv' },
+        h('span', { className: 'fk' }, t('footer.self')),
+        h('span', { className: 'fv' }, selfText)
+      ),
+      h('span', { className: 'fkv' },
+        h('span', { className: 'fk' }, t('footer.all')),
+        h('span', { className: 'fv' }, allText)
+      ));
     }
 
     class UsageBoundary extends React.Component {
@@ -1838,23 +1866,6 @@ window.__ModuleLoader__.load({
             }
           }
           const translate = (key, params) => t(key, params);
-
-          if (!slotHasEntry(ctx, 'sidebar.panellist', (entry) => entry?.id === PANEL_ID)) {
-            ctx.slots.inject('sidebar.panellist', () => {
-              try {
-                return ctx.slots.register({
-                  name: 'sidebar.panellist',
-                  id: PANEL_ID,
-                  order: 40,
-                  locale: NS,
-                  label: () => translate('panel')
-                }, IconPanel);
-              } catch (error) {
-                console.warn('[attachment-cache] panellist registration failed', error);
-                return undefined;
-              }
-            });
-          }
 
           if (!slotHasEntry(ctx, 'main', (entry) => entry?.key === PANEL_ID)) {
             ctx.slots.inject('main', () => {

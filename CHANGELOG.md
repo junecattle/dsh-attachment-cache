@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.2 — 2026-12-10
+
+One way in, a clearer readout, and the panel folds itself away.
+
+- The extra sidebar entry above the workspace list is gone. The panel now has a single entry point: the pinned card at the sidebar foot (or the `附件` chip under the composer when the conversation has attachments).
+- The footer card reports two separate numbers instead of mislabelling the store total as the conversation: `本对话 <size> · <count>`, then `全部 <size> · <count>`. With no conversation yet visited, the first row reads `—`.
+- Workspaces start folded, and every conversation card inside them stays folded too, so opening the panel is an overview of workspaces rather than a wall of open conversations. `展开全部` opens both levels.
+- The panel has a footer bar at the bottom left with 回到当前对话 / *Back to chat*, alongside the one in the header, so the way out is always under the cursor.
+
 ## 0.3.1 — 2026-12-10
 
 The footprint readout moves to the sidebar foot, and the panel gains an exit.
