@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5 — 2026-12-10
+
+Last hardening pass on the Client half.
+
+- The stylesheet is injected inside a `try` block. A failure while creating or appending the `<style>` element used to abort the module body, which the loader reports as `loaded without registering "dsh-attachment-cache"` — the same visible symptom as the 0.1.2 bug, for a completely different reason.
+
 ## 0.1.4 — 2026-12-10
 
 One more crash vector closed.
