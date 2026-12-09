@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 — 2026-12-10
+
+- The inventory is reused for 60 s instead of 15 s, so reopening the panel usually performs no scan at all.
+- 重新扫描 now sends `?refresh=1` and bypasses that window, so the button means "scan again" rather than "maybe scan again".
+- A rebuild with a warm scan cache measured 501 ms of host time; a request inside the window measured 10 ms.
 ## 0.2.0 — 2026-12-10
 
 Conversation identity and scan reuse.

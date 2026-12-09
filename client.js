@@ -640,7 +640,7 @@ window.__ModuleLoader__.load({
         setStatus('loading');
         setError('');
         try {
-          const response = await fetch(`${API}/state`);
+          const response = await fetch(`${API}/state${announce === true ? '?refresh=1' : ''}`);
           const payload = await response.json();
           if (!response.ok) throw new Error(payload?.error ?? response.statusText);
           setState(payload);

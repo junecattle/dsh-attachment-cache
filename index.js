@@ -38,7 +38,7 @@ const MAX_PREVIEW_BYTES = 48 * 1024 * 1024;
 const MAX_SESSION_BYTES = 96 * 1024 * 1024;
 const MAX_WALK_NODES = 200000;
 const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
-const CACHE_TTL_MS = 15000;
+const CACHE_TTL_MS = 60000;
 
 const DOC_EXTENSIONS = new Set([
   'pdf', 'doc', 'docx', 'odt', 'rtf', 'txt', 'md', 'markdown', 'tex', 'bib', 'ris',
@@ -616,9 +616,9 @@ let cacheState;
 let cacheAt = 0;
 let inflight;
 
-async function stateCached() {
+async function stateCached(force) {
   const now = Date.now();
-  if (cacheState !== undefined && now - cacheAt < CACHE_TTL_MS) return cacheState;
+  if (force !== true && cacheState !== undefined && now - cacheAt < CACHE_TTL_MS) return cacheState;
   if (inflight !== undefined) return inflight;
   inflight = buildState()
     .then((state) => {
@@ -1230,7 +1230,7 @@ async function dispatch(ctx, req, res) {
   }
 
   if (req.method === 'GET' && sub === '/state') {
-    sendJson(res, 200, await stateCached());
+    sendJson(res, 200, await stateCached(url.searchParams.get('refresh') === '1'));
     return;
   }
   if (req.method === 'GET' && (sub === '/preview' || sub === '/preview.png')) {
