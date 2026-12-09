@@ -34,6 +34,12 @@ window.__ModuleLoader__.load({
         'usage.label': '附件',
         'usage.count': '{count} 项',
         'usage.tip': '本对话附件：图片 {images} 个、文件 {files} 个，共 {size}。点击打开附件缓存面板。',
+        'footer.label': '附件缓存',
+        'footer.total': '全部 {size}',
+        'footer.session': '本对话 {size} · {count} 项',
+        'footer.tip': '固定在左下角的附件占用概览：本对话 {size}、{count} 项；全部存储 {total}。点击打开面板。',
+        'back.action': '回到当前对话',
+        'back.tip': '收起附件缓存面板，回到你刚才的对话（不会中断任何任务）',
         'storage.title': '附件存储位置',
         'storage.current': '当前目录',
         'storage.linked': '目录联接指向',
@@ -187,6 +193,12 @@ window.__ModuleLoader__.load({
         'usage.label': 'attachments',
         'usage.count': '{count}',
         'usage.tip': 'Attachments in this conversation: {images} images, {files} files, {size} in total. Click to open the attachment cache panel.',
+        'footer.label': 'Attachment cache',
+        'footer.total': '{size} total',
+        'footer.session': 'This chat {size} · {count}',
+        'footer.tip': 'Pinned at the sidebar foot: this conversation stores {size} across {count} items; the whole store holds {total}. Click to open the panel.',
+        'back.action': 'Back to chat',
+        'back.tip': 'Closes the attachment cache panel and returns to the conversation you were reading. Nothing is interrupted.',
         'storage.title': 'Attachment storage location',
         'storage.current': 'Current directory',
         'storage.linked': 'Junction points at',
@@ -471,6 +483,19 @@ window.__ModuleLoader__.load({
     '.acm-usage .acm-usageglyph{display:inline-flex;color:var(--acm-blue)}',
     '.acm-usage .acm-usagev{color:var(--dsw-alias-label-primary);font-weight:600}',
     '.acm-usage .acm-usagec{opacity:.7}',
+    '.acm-foot{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;min-width:0;box-sizing:border-box;margin:0;padding:7px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);color:inherit;font:inherit;text-align:left;cursor:pointer}',
+    '.acm-foot:hover{background:var(--dsw-alias-bg-layer-2)}',
+    '.acm-foot:focus-visible{outline:2px solid var(--acm-blue);outline-offset:2px}',
+    '.acm-foot .frow{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;font-size:11.5px;line-height:1.5;color:var(--dsw-alias-label-secondary)}',
+    '.acm-foot .frow .fglyph{display:inline-flex;color:var(--acm-blue);flex:none}',
+    '.acm-foot .frow .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.acm-foot .fval{font-size:13px;font-weight:600;line-height:1.4;color:var(--dsw-alias-label-primary)}',
+    '.acm-foot .fsub{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-secondary);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.acm-foot.compact{width:32px;height:32px;padding:0;align-items:center;justify-content:center;flex:none}',
+    '.acm-foot.compact:hover .fglyph{color:var(--dsw-alias-label-primary)}',
+    '.acm-back{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;margin-left:auto;border:1px solid transparent;border-radius:9px;background:var(--acm-blue);color:#fff;font:inherit;font-size:12px;font-weight:500;cursor:pointer;flex:none}',
+    '.acm-back:hover{filter:brightness(1.08)}',
+    '.acm-back:focus-visible{outline:2px solid var(--acm-blue);outline-offset:2px}',
           '.acm-detail{display:flex;flex-direction:column;gap:12px}',
           '.acm-detail h2{margin:0;font-size:13px;font-weight:600;line-height:20px}',
           '.acm-detail h3{margin:0;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}',
@@ -550,6 +575,14 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M3 5.6h10v7.2H3z', stroke: 'currentColor', strokeWidth: 1.3, strokeLinejoin: 'round' }),
         h('path', { d: 'M6.4 8.2h3.2', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' }),
         h('path', { d: 'M6.4 10.4h2', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' })
+      );
+    }
+
+    function IconBack({ size }) {
+      const px = size ?? 14;
+      return h('svg', { width: px, height: px, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+        h('path', { d: 'M9.5 3.5 5 8l4.5 4.5', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+        h('path', { d: 'M5.4 8H13', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' })
       );
     }
 
@@ -1111,12 +1144,26 @@ window.__ModuleLoader__.load({
         ['orphan', t('toolbar.tabs.orphan')]
       ];
 
+      const backToConversation = () => {
+        try {
+          if (layoutService !== undefined && typeof layoutService.selectPanel === 'function') layoutService.selectPanel(null);
+        } catch (error) {
+          console.warn('[attachment-cache] could not return to the conversation', error);
+        }
+      };
+
       return h('section', { className: 'acm-page', 'aria-label': t('title'), onKeyDown },
         h('header', { className: 'acm-head' },
           h('div', { className: 'acm-titlerow' },
             h('h1', { className: 'acm-title' }, t('title')),
             h('span', { className: 'acm-sub' }, t('hint')),
-            state === null ? null : h('span', { className: 'acm-stamp' }, t('head.scanned', { time: formatTime(state.scannedAt) }))
+            state === null ? null : h('span', { className: 'acm-stamp' }, t('head.scanned', { time: formatTime(state.scannedAt) })),
+            h('button', {
+              type: 'button',
+              className: 'acm-back',
+              title: t('back.tip'),
+              onClick: backToConversation
+            }, h(IconBack, { size: 13 }), h('span', null, t('back.action')))
           ),
           stats.length === 0 ? null : h('div', { className: 'acm-stats' },
             ...stats.map((card) => h('div', {
@@ -1545,15 +1592,42 @@ window.__ModuleLoader__.load({
     // under the composer. It reuses the panel's own /state payload through a short
     // module-level cache, so switching conversations does not re-scan anything.
     let layoutService;
-    let usageCache = { at: 0, sessions: null };
+    let usageCache = { at: 0, sessions: null, total: 0, itemCount: 0 };
+
+    // The sidebar foot cannot see which conversation is open; the composer dock can,
+    // because it receives `sessionId`. Remember the last one the Conversation rendered
+    // so the pinned readout keeps describing it after the panel replaces the chat.
+    let activeSessionId = null;
+    const activeListeners = new Set();
+
+    function noteActiveSession(id) {
+      if (typeof id !== 'string' || id === '' || id === activeSessionId) return;
+      activeSessionId = id;
+      for (const listener of Array.from(activeListeners)) {
+        try {
+          listener(id);
+        } catch {
+          /* one listener must not break the others */
+        }
+      }
+    }
+
+    function subscribeActiveSession(listener) {
+      activeListeners.add(listener);
+      return () => {
+        activeListeners.delete(listener);
+      };
+    }
 
     async function readUsage() {
       const now = Date.now();
-      if (usageCache.sessions !== null && now - usageCache.at < 60000) return usageCache.sessions;
+      if (usageCache.sessions !== null && now - usageCache.at < 60000) return usageCache;
       const response = await fetch(`${API}/state`);
       if (!response.ok) throw new Error(`state ${response.status}`);
       const payload = await response.json();
       const sessions = new Map();
+      let total = 0;
+      let itemCount = 0;
       for (const session of Array.isArray(payload?.sessions) ? payload.sessions : []) {
         if (session === null || typeof session !== 'object' || typeof session.id !== 'string') continue;
         let bytes = 0;
@@ -1565,9 +1639,11 @@ window.__ModuleLoader__.load({
           else files += 1;
         }
         sessions.set(session.id, { bytes, images, files, count: images + files });
+        total += bytes;
+        itemCount += images + files;
       }
-      usageCache = { at: now, sessions };
-      return sessions;
+      usageCache = { at: now, sessions, total, itemCount };
+      return usageCache;
     }
 
     function UsageChip(props) {
@@ -1577,11 +1653,12 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         if (sessionId === null) return undefined;
+        noteActiveSession(sessionId);
         let alive = true;
         readUsage()
-          .then((sessions) => {
+          .then((cache) => {
             if (!alive) return;
-            setUsage(sessions.get(sessionId) ?? { bytes: 0, images: 0, files: 0, count: 0 });
+            setUsage(cache.sessions.get(sessionId) ?? { bytes: 0, images: 0, files: 0, count: 0 });
           })
           .catch(() => {
             if (alive) setUsage(null);
@@ -1617,6 +1694,76 @@ window.__ModuleLoader__.load({
       h('span', { className: 'acm-usagec' }, t('usage.count', { count: usage.count })));
     }
 
+    function FooterUsage(props) {
+      const t = typeof props.t === 'function' ? props.t : fallbackT;
+      const [snapshot, setSnapshot] = useState(null);
+
+      useEffect(() => {
+        let alive = true;
+        const refresh = () => {
+          readUsage()
+            .then((cache) => {
+              if (!alive) return;
+              const session = activeSessionId === null ? null : (cache.sessions.get(activeSessionId) ?? null);
+              setSnapshot({ session, total: cache.total, itemCount: cache.itemCount });
+            })
+            .catch(() => {
+              if (alive) setSnapshot(null);
+            });
+        };
+        refresh();
+        const unsubscribe = subscribeActiveSession(refresh);
+        return () => {
+          alive = false;
+          unsubscribe();
+        };
+      }, []);
+
+      if (snapshot === null || snapshot.total === 0) return null;
+
+      const openPanel = () => {
+        try {
+          if (layoutService !== undefined && typeof layoutService.selectPanel === 'function') layoutService.selectPanel(PANEL_ID);
+        } catch {
+          /* no layout service: the readout stays informational */
+        }
+      };
+
+      const session = snapshot.session;
+      const value = session !== null && session.count > 0 ? session.bytes : snapshot.total;
+      const sub = session !== null && session.count > 0
+        ? t('footer.session', { size: formatBytes(snapshot.total), count: snapshot.itemCount })
+        : t('footer.total', { size: formatBytes(snapshot.total) });
+      const tip = t('footer.tip', {
+        size: formatBytes(value),
+        count: session !== null ? session.count : 0,
+        total: formatBytes(snapshot.total)
+      });
+
+      if (props.wide === false) {
+        return h('button', {
+          type: 'button',
+          className: 'acm-foot compact',
+          title: tip,
+          'aria-label': t('footer.label'),
+          onClick: openPanel
+        }, h('span', { className: 'fglyph', 'aria-hidden': 'true' }, h(IconPanel, { size: 14 })));
+      }
+
+      return h('button', {
+        type: 'button',
+        className: 'acm-foot',
+        title: tip,
+        onClick: openPanel
+      },
+      h('span', { className: 'frow' },
+        h('span', { className: 'fglyph', 'aria-hidden': 'true' }, h(IconPanel, { size: 12 })),
+        h('span', { className: 'fname' }, t('footer.label'))
+      ),
+      h('span', { className: 'fval' }, formatBytes(value)),
+      h('span', { className: 'fsub' }, sub));
+    }
+
     class UsageBoundary extends React.Component {
       constructor(props) {
         super(props);
@@ -1639,6 +1786,10 @@ window.__ModuleLoader__.load({
 
     function UsageShell(props) {
       return h(UsageBoundary, null, h(UsageChip, props));
+    }
+
+    function FooterShell(props) {
+      return h(UsageBoundary, null, h(FooterUsage, props));
     }
 
     function slotHasEntry(ctx, key, predicate) {
@@ -1737,6 +1888,21 @@ window.__ModuleLoader__.load({
                 }, UsageShell);
               } catch (error) {
                 console.warn('[attachment-cache] dock registration failed', error);
+                return undefined;
+              }
+            });
+          }
+          if (!slotHasEntry(ctx, 'sidebar.footer.action', (entry) => entry?.id === 'attachment-cache-footer')) {
+            ctx.slots.inject('sidebar.footer.action', () => {
+              try {
+                return ctx.slots.register({
+                  name: 'sidebar.footer.action',
+                  id: 'attachment-cache-footer',
+                  order: 3,
+                  locale: NS
+                }, FooterShell);
+              } catch (error) {
+                console.warn('[attachment-cache] footer registration failed', error);
                 return undefined;
               }
             });

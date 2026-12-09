@@ -1,11 +1,21 @@
+# Changelog
+
+## 0.3.1 — 2026-12-10
+
+The footprint readout moves to the sidebar foot, and the panel gains an exit.
+
+- The pinned readout now lives at the bottom left, in the `sidebar.footer.action` slot, right under the balance card. Its id is `attachment-cache-footer` and its order is 3, so it stacks in the footer column instead of sharing the balance card's own ids — no overlap, no shared element.
+- It shows the conversation you were last reading: the composer chip forwards its `sessionId` to a module-level record, so after you open the panel the footer keeps reporting that conversation's size. Before any conversation has rendered it falls back to the whole store total.
+- It collapses to a 32 px icon button when the sidebar is narrow.
+- The panel header has 回到当前对话 / Back to chat: it calls `layout.selectPanel(null)`, which shows the Conversation without recreating or interrupting it.
+
 ## 0.3.0 — 2026-12-10
 
 Workspace folding and an always-visible footprint readout.
 
 - Workspace sections fold. The workspace header is a button with a chevron: clicking it hides every conversation card under that workspace, and the toolbar's expand/collapse-all now clears or fills both levels at once.
 - The composer dock shows how much the open conversation stores: 附件 834 MB · 12 项 next to the token counters. It reads the same cached inventory the panel uses (60 s), shows nothing for a conversation without attachments, and opens the panel when clicked.
-- Isolation audit: the client touches no global beyond the module registration, one deduplicated <style data-plugin-css> tag and timers; every one of the 175 CSS rules is scoped to .acm-; slot ids (ttachment-cache-manager, ttachment-cache-usage), the locale namespace ttachment-cache and the route prefix /attachment-cache-manager are unique to this package, and both registrations are additive, so other dock or panel entries are untouched.
-# Changelog
+- Isolation audit: the client touches no global beyond the module registration, one deduplicated `<style data-plugin-css>` tag and timers; every one of the 175 CSS rules is scoped to `.acm-`; slot ids (`attachment-cache-manager`, `attachment-cache-usage`), the locale namespace `attachment-cache` and the route prefix `/attachment-cache-manager` are unique to this package, and both registrations are additive, so other dock or panel entries are untouched.
 
 ## 0.2.1 — 2026-12-10
 

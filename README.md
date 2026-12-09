@@ -19,7 +19,8 @@ Nothing in DSH's UI tells you which conversation owns which bytes, or what happe
 ## Features
 
 - **Per-conversation inventory.** Every stored object mapped back to the conversations that reference it, grouped by workspace (each workspace folds) and titled with your conversation name (rename it in the sidebar and the panel follows), with archived conversations in their own category.
-- **Live footprint readout.** A chip in the composer dock shows how much the open conversation stores (`attachments 834 MB · 12`) and opens the panel when clicked.
+- **Live footprint readout.** A chip in the composer dock shows how much the open conversation stores (`attachments 834 MB · 12`), and a pinned card at the sidebar foot keeps that number visible after you open the panel — including a 32 px icon form when the sidebar is narrow. Both open the panel when clicked.
+- **Way back.** The panel header has 回到当前对话 / *Back to chat*, which returns to the conversation you were reading without recreating or interrupting it.
 - **Explain-before-delete.** Selecting a row explains what the file is, how many conversations share it, and exactly what stops working if it is removed — attachments are content-addressed, so one object can serve many conversations.
 - **Fast reopen.** Session scans are cached per log (size + mtime); a warm start answers in about a millisecond, the host warms the cache shortly after boot, and the panel paints the previous inventory while it refreshes.
 - **Batch selection.** Per group (全选本组), per current filter (全选当前), or click-by-click, then one confirmed delete.
