@@ -96,8 +96,8 @@ dsh plugin --profile web add github:junecattle/dsh-attachment-cache
 
 ## 兼容性
 
-- DeepSeek Harness ≥ 0.2.1，`web` 配置档
-- Node ≥ 20（会话日志解码依赖 `zlib.zstdDecompress`）
+- DeepSeek Harness ≥ 0.2.2-rc.1 且 < 0.5，`web` 配置档（已在 0.2.2-rc.5 与 0.4.0-rc.2 验证）
+- Node ≥ 20（会话日志解码依赖 `zlib.zstdDecompress`）；DSH 0.4 本身要求 Node 24.22.3 或 26.13.1 以上
 - 存储迁移仅 Windows 11 验证；浏览与删除跨平台可用
 
 ## 隐私

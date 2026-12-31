@@ -101,8 +101,8 @@ The plugin never calls into DSH's attachment service internals and never writes 
 
 ## Compatibility
 
-- DeepSeek Harness ≥ 0.2.1, `web` profile
-- Node ≥ 20 (`zlib.zstdDecompress` for session logs)
+- DeepSeek Harness ≥ 0.2.2-rc.1 and < 0.5, `web` profile (tested on 0.2.2-rc.5 and 0.4.0-rc.2)
+- Node ≥ 20 (`zlib.zstdDecompress` for session logs); DSH 0.4 itself requires Node 24.22.3 or 26.13.1+
 - Windows 11 for storage relocation; browsing and deletion are platform-neutral
 
 ## Privacy

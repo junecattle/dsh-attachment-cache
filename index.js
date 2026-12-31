@@ -274,6 +274,7 @@ async function readWorkspaceRegistry(home) {
   }
   const global = document?.global ?? {};
   const table = document?.tables?.workspaces ?? {};
+  const environments = document?.tables?.environments ?? {};
   const order = Array.isArray(global.workspaceIds) ? global.workspaceIds : Object.keys(table);
   const workspaces = [];
   const bySession = new Map();
@@ -286,10 +287,17 @@ async function readWorkspaceRegistry(home) {
       : typeof raw === 'string'
         ? raw.split(/\s+/).filter((value) => value !== '')
         : [];
+    let path = typeof record.path === 'string' ? record.path : '';
+    if (path === '') {
+      const environment = environments?.[record.defaultEnvironmentId];
+      const resources = Array.isArray(environment?.resources) ? environment.resources : [];
+      const directory = resources.find((resource) => resource?.kind === 'dir' && typeof resource.path === 'string');
+      if (directory !== undefined) path = directory.path;
+    }
     workspaces.push({
       id,
       title: typeof record.title === 'string' ? record.title : '',
-      path: typeof record.path === 'string' ? record.path : '',
+      path,
       sessionIds
     });
     for (const sessionId of sessionIds) bySession.set(sessionId, id);

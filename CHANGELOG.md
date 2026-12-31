@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 — 2026-12-31
+
+DeepSeek Harness 0.4 compatibility.
+
+- Reads the 0.4 `workspace` storage domain (v3): workspace paths now come from the `environments` table and each workspace's `defaultEnvironmentId`; the earlier v2 `path` field is still understood. Without this, workspace headings lost their directory after DSH migrated `workspace.json`.
+- Declares `engines.dsh` `>=0.2.2-rc.1 <0.5.0-0` so DSH's plugin compatibility check can accept it on both the 0.2.2 and 0.4 lines.
+- The HTTP route keeps working with the 0.4 web server: its authentication default remains required, and the optional `connection.requestRejection` call is still guarded. The footer ordering card and panel are unaffected by the 0.2.3 list-item DOM wrapper because the card itself carries its own `order` and the stylesheet is scoped under `.acm-` classes.
+
 ## 0.3.2 — 2026-12-10
 
 One way in, a clearer readout, and the panel folds itself away.
