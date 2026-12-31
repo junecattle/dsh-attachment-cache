@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 — 2026-12-31
+
+- Session logs decode much faster on Node 24.24+: the whole zstd frame chain is passed to `zstdDecompressSync` in one call, with a structural frame-prefix fallback for a live writer's torn tail and the old per-frame loop on Node releases that stop after one frame.
+- Verified on a copy of this profile's session store under DSH 0.4.0-rc.2 + Node 24.24.0: 16 sessions / 1,119 items in 2.8 s, no scan warnings.
+
 ## 0.4.0 — 2026-12-31
 
 DeepSeek Harness 0.4 compatibility.

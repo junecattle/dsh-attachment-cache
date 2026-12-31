@@ -18,7 +18,7 @@ import {
 } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
-import { zstdDecompressSync } from 'node:zlib';
+import { zstdCompressSync, zstdDecompressSync } from 'node:zlib';
 
 /**
  * Read-only inventory plus explicit deletion for the Harness attachment store.
@@ -37,7 +37,7 @@ const MAX_BODY_BYTES = 128 * 1024;
 const MAX_PREVIEW_BYTES = 48 * 1024 * 1024;
 const MAX_SESSION_BYTES = 96 * 1024 * 1024;
 const MAX_WALK_NODES = 200000;
-const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
+const ZSTD_MAGIC_UINT = 0xfd2fb528;
 const CACHE_TTL_MS = 60000;
 
 const DOC_EXTENSIONS = new Set([
@@ -182,50 +182,137 @@ function bucketOf(kind, ext) {
 
 // ------------------------------------------------------------------ session logs
 
-function zstdFrameOffsets(buffer) {
-  const offsets = [];
-  let index = 0;
-  while ((index = buffer.indexOf(ZSTD_MAGIC, index)) !== -1) {
-    offsets.push(index);
-    index += 1;
-  }
-  return offsets;
-}
-
 /**
  * A session log is a chain of independent zstd frames: the first holds the
- * header line, the rest hold JSONL event batches. Node decodes one frame per
- * call, so each frame start is decoded on its own and merged by `seq`.
+ * header line, the rest hold JSONL event batches. Older Node releases stop
+ * `zstdDecompressSync` after the first frame, while Node 24.24+ decodes the
+ * whole chain in one call; the complete prefix is also usable when a live
+ * writer is still appending its final frame.
  */
+function scanZstdFrames(buffer) {
+  const frames = [];
+  let offset = 0;
+  while (offset < buffer.length) {
+    const start = offset;
+    if (buffer.length - offset < 4) return frames;
+    if (buffer.readUInt32LE(offset) !== ZSTD_MAGIC_UINT) {
+      throw new Error(`invalid zstd frame magic at byte ${offset}`);
+    }
+    offset += 4;
+    if (offset === buffer.length) return frames;
+    const descriptor = buffer.readUInt8(offset);
+    offset += 1;
+    if ((descriptor & 0x18) !== 0) {
+      throw new Error(`invalid zstd frame header at byte ${start}`);
+    }
+    const contentSizeFlag = descriptor >>> 6;
+    const singleSegment = (descriptor & 0x20) !== 0;
+    const checksum = (descriptor & 0x04) !== 0;
+    const dictionaryFlag = descriptor & 0x03;
+    const dictionaryBytes = dictionaryFlag === 3 ? 4 : dictionaryFlag;
+    const contentSizeBytes = contentSizeFlag === 0 ? (singleSegment ? 1 : 0) : (1 << contentSizeFlag);
+    const remainingHeaderBytes = (singleSegment ? 0 : 1) + dictionaryBytes + contentSizeBytes;
+    if (buffer.length - offset < remainingHeaderBytes) return frames;
+    offset += remainingHeaderBytes;
+    for (;;) {
+      if (buffer.length - offset < 3) return frames;
+      const blockHeader = buffer.readUIntLE(offset, 3);
+      offset += 3;
+      const lastBlock = (blockHeader & 1) !== 0;
+      const blockType = (blockHeader >>> 1) & 3;
+      const blockSize = blockHeader >>> 3;
+      if (blockType === 3) {
+        throw new Error(`invalid zstd block type at byte ${offset - 3}`);
+      }
+      const payloadBytes = blockType === 1 ? 1 : blockSize;
+      if (buffer.length - offset < payloadBytes) return frames;
+      offset += payloadBytes;
+      if (lastBlock) break;
+    }
+    if (checksum) {
+      if (buffer.length - offset < 4) return frames;
+      offset += 4;
+    }
+    frames.push({ start, end: offset });
+  }
+  return frames;
+}
+
+let multiFrameZstd;
+function supportsMultiFrameZstd() {
+  if (multiFrameZstd !== undefined) return multiFrameZstd;
+  try {
+    const pair = Buffer.concat([
+      zstdCompressSync(Buffer.from('a')),
+      zstdCompressSync(Buffer.from('b'))
+    ]);
+    multiFrameZstd = zstdDecompressSync(pair).toString('utf8') === 'ab';
+  } catch {
+    multiFrameZstd = false;
+  }
+  return multiFrameZstd;
+}
+
+function decodeZstdLog(raw) {
+  if (supportsMultiFrameZstd()) {
+    try {
+      return zstdDecompressSync(raw);
+    } catch (wholeError) {
+      let frames;
+      try {
+        frames = scanZstdFrames(raw);
+      } catch {
+        throw wholeError;
+      }
+      const last = frames[frames.length - 1];
+      if (last === undefined || last.end === raw.length) throw wholeError;
+      return zstdDecompressSync(raw.subarray(0, last.end));
+    }
+  }
+  const parts = [];
+  for (const frame of scanZstdFrames(raw)) {
+    try {
+      parts.push(zstdDecompressSync(raw.subarray(frame.start, frame.end)));
+    } catch {
+      /* skip a corrupt frame; the remaining frames still hold usable records */
+    }
+  }
+  return Buffer.concat(parts);
+}
+
+function consumeJsonl(buffer, onRecord) {
+  let start = 0;
+  for (let index = 0; index <= buffer.length; index += 1) {
+    if (index !== buffer.length && buffer[index] !== 10) continue;
+    if (index > start) {
+      const end = buffer[index - 1] === 13 ? index - 1 : index;
+      if (end > start) {
+        let record;
+        try {
+          record = JSON.parse(buffer.toString('utf8', start, end));
+        } catch {
+          /* ignore a malformed line and keep the rest */
+        }
+        if (record !== null && typeof record === 'object') onRecord(record);
+      }
+    }
+    start = index + 1;
+  }
+}
+
 async function readSessionLog(file, sizeBytes) {
   if (sizeBytes > MAX_SESSION_BYTES) return undefined;
   const raw = await readFile(file);
   const records = new Map();
   let header;
-  for (const offset of zstdFrameOffsets(raw)) {
-    let text;
-    try {
-      text = zstdDecompressSync(raw.subarray(offset)).toString('utf8');
-    } catch {
-      continue;
+  consumeJsonl(decodeZstdLog(raw), (record) => {
+    if (record.type === 'session') {
+      header ??= record;
+      return;
     }
-    for (const line of text.split('\n')) {
-      if (line === '') continue;
-      let record;
-      try {
-        record = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (record === null || typeof record !== 'object') continue;
-      if (record.type === 'session') {
-        header ??= record;
-        continue;
-      }
-      if (typeof record.seq !== 'number') continue;
-      records.set(record.seq, record);
-    }
-  }
+    if (typeof record.seq !== 'number') return;
+    records.set(record.seq, record);
+  });
   const events = [...records.values()].sort((left, right) => left.seq - right.seq);
   return { header, events };
 }
